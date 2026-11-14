@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Bezpečnost: GitHub Pages neumí HTTP hlavičky, proto CSP v <meta>. Vložené skripty povoluje CSP jen podle otisku (sha256) – po úpravě skriptu spusťte nastroje/csp_hashe.py -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VmWr6H5OscbTRwiJ2IOApZgItPuEQdbg850i/l9Hhqk=' 'sha256-aFcjw4jv01VrnB7cEYF4cEbLELTgjBJBqkw3bePygnA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VmWr6H5OscbTRwiJ2IOApZgItPuEQdbg850i/l9Hhqk=' 'sha256-XC64tTj31jkuldp2LFquP5T9V6bo1Vz47lrZX023+qI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- Ochrana proti vložení stránky do cizího rámečku (clickjacking) – frame-ancestors v <meta> nefunguje -->
 <style id="antiClickjack">html{display:none!important}</style>
 <script>if (self === top) { var ac = document.getElementById('antiClickjack'); ac.parentNode.removeChild(ac); } else { top.location = self.location; }</script>
@@ -59,6 +59,7 @@ body { background: var(--bg); overscroll-behavior: none; }
 #reader img[alt="Info icon"], #reader__dashboard_section_csr span { display: none !important; }
 .cam-msg { position: absolute; inset: auto 16px 16px; padding: 14px 16px; border-left: 3px solid var(--brand); background: rgba(30, 31, 46, .94); color: var(--text); font-size: 15px; margin: 0; }
 .cam-msg:empty { display: none; }
+.pending-note { position: absolute; top: 12px; left: 12px; right: 12px; margin: 0; padding: 8px 12px; background: rgba(30, 31, 46, .9); color: #FFD9A8; font-size: 13px; text-align: center; }
 .hint-line { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font: 600 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.8); pointer-events: none; }
 
 .scan-bottom { display: flex; gap: 10px; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
@@ -186,6 +187,7 @@ body { background: var(--bg); overscroll-behavior: none; }
     <div id="reader"></div>
     <div class="hint-line">Namiřte na QR kód ze vstupenky</div>
     <p class="cam-msg" id="camMsg"></p>
+    <p class="pending-note" id="pendingNote" hidden></p>
   </div>
   <footer class="scan-bottom">
     <button class="btn-ghost" id="photoBtn" type="button">
@@ -229,6 +231,10 @@ body { background: var(--bg); overscroll-behavior: none; }
   if (API.demo) $('#demoFlag').hidden = false;
 
   let pin = '', entry = '', scanner = null, busy = false, last = { t: '', at: 0 };
+  // Rychlý režim: seznam vstupenek v paměti telefonu → výsledek hned, zápis na server na pozadí (fronta s opakováním)
+  const OK_SHOW_MS = 2000;
+  let byQr = new Map(), listTimer = 0, flushTimer = 0, queue = [], sending = false;
+  const useLocal = () => !API.demo && byQr.size > 0;
   let autoTimer = 0, guestTimer = 0, statsTimer = 0, wakeLock = null;
   let evId = store.get('zn-ev');
   // Demo: PIN. Ostrá verze: tajný klíč skeneru z aktivačního odkazu (scanner.html#k=…), uložený jen v tomto zařízení.
@@ -320,9 +326,82 @@ body { background: var(--bg); overscroll-behavior: none; }
     const ev = evOf(id);
     $('#evChip').textContent = ev.name + ' · ' + API.fmt.day(ev.date) + (EVENTS.length > 1 ? ' ▾' : '');
     $('#evScreen').hidden = true;
+    byQr = new Map(); queue = []; updatePending();
     try { const r = await API.call('stats', Object.assign(auth(), { event: evId })); startScan(r.stats); }
     catch (e) { if (e.code === 'AUTH') return logout(e.message); startScan(null); }
+    loadList();
+    clearInterval(listTimer); listTimer = setInterval(loadList, 20000);
+    clearInterval(flushTimer); flushTimer = setInterval(flush, 5000);
   }
+
+  // ---------- SEZNAM VSTUPENEK V PAMĚTI ----------
+  async function loadList() {
+    if (API.demo || !evId) return;
+    try {
+      const r = await API.call('scanList', Object.assign(auth(), { event: evId }));
+      const next = new Map();
+      r.people.forEach((p) => {
+        const mine = byQr.get(p.qr);
+        // příchod zapsaný tady, který ještě čeká ve frontě, nepřepíšeme starším stavem ze serveru
+        if (mine && mine.arrivedAt && !p.arrivedAt && queue.some((q) => q.code === p.qr)) { p.arrivedAt = mine.arrivedAt; p.guestsArrived = mine.guestsArrived; }
+        next.set(p.qr, p);
+      });
+      byQr = next;
+      localStats();
+    } catch (e) { if (e.code === 'AUTH') logout(e.message); }
+  }
+  function localStats() {
+    if (!useLocal()) return;
+    let expected = 0, arrived = 0;
+    byQr.forEach((p) => {
+      if (p.attendance === 'ANO') expected += 1 + (p.guests || 0);
+      if (p.arrivedAt) arrived += 1 + (p.guestsArrived == null ? (p.guests || 0) : p.guestsArrived);
+    });
+    updateStats({ expected, arrived });
+  }
+  const hhmmNow = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  // odbavení z paměti: výsledek okamžitě, zápis na server ve frontě
+  function localCheckin(code, raw) {
+    const p = byQr.get(code);
+    if (!p) return checkin(raw); // v seznamu není (jiná akce / neplatný kód / úplně nová registrace) → rozhodne server
+    busy = true; pauseCam();
+    if (p.arrivedAt) return showResult({ result: 'duplicate', person: p }, raw);
+    p.arrivedAt = hhmmNow(); p.guestsArrived = p.guests || 0;
+    queue.push({ code, qr: raw, name: p.name });
+    updatePending(); localStats();
+    showResult({ result: 'ok', person: p }, raw);
+    flush();
+  }
+  async function flush() {
+    if (sending || !queue.length || API.demo) return;
+    sending = true;
+    try {
+      while (queue.length) {
+        const it = queue[0];
+        let r;
+        try { r = await API.call('checkin', Object.assign(auth(), { qr: it.qr, event: evId })); }
+        catch (e) { if (e.code === 'AUTH') { sending = false; return logout(e.message); } break; } // bez signálu → zkusí se za chvíli znovu
+        queue.shift();
+        const p = byQr.get(it.code);
+        if (r.result === 'duplicate' && r.person) {
+          if (p) p.arrivedAt = r.person.arrivedAt;
+          notice('⚠ ' + it.name + ' už prošel/a v ' + r.person.arrivedAt + ' na jiném telefonu.');
+        } else if (r.result === 'ok' && r.person) {
+          if (p) p.arrivedAt = r.person.arrivedAt;
+        } else if (r.result !== 'ok') {
+          if (p) { p.arrivedAt = ''; p.guestsArrived = null; }
+          notice('⚠ ' + it.name + ': příchod se nezapsal (' + (r.result === 'other' ? 'vstupenka na jinou akci' : 'neplatná vstupenka') + ').');
+        }
+      }
+    } finally { sending = false; updatePending(); localStats(); }
+  }
+  function updatePending() {
+    const el = $('#pendingNote'); if (!el) return;
+    el.hidden = !queue.length;
+    el.textContent = queue.length ? 'Čeká na odeslání: ' + queue.length + ' (při slabém signálu se odešle samo)' : '';
+  }
+  function notice(msg) { feedback('warn'); camMsg(msg); setTimeout(() => { if ($('#camMsg').textContent === msg) camMsg(''); }, 8000); }
+  window.addEventListener('beforeunload', (e) => { if (queue.length) { e.preventDefault(); e.returnValue = ''; } });
   $('#evChip').addEventListener('click', () => { if (EVENTS.length > 1 && !busy) { pauseCam(); chooseEv(); } });
 
   // ---------- SCAN ----------
@@ -332,7 +411,7 @@ body { background: var(--bg); overscroll-behavior: none; }
     updateStats(stats);
     keepAwake();
     clearInterval(statsTimer);
-    statsTimer = setInterval(refreshStats, 30000);
+    statsTimer = setInterval(() => { if (!useLocal()) refreshStats(); }, 30000);
     if (!window.Html5Qrcode) { camMsg('Knihovna skeneru se nenačetla, zkontrolujte připojení. Mezitím hledejte jménem.'); return; }
     if (scanner) return;
     if (!window.isSecureContext || !navigator.mediaDevices) {
@@ -343,7 +422,12 @@ body { background: var(--bg); overscroll-behavior: none; }
       scanner = new Html5Qrcode('reader', { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE] });
       await scanner.start(
         { facingMode: 'environment' },
-        { fps: 12, aspectRatio: 1, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.72); return { width: s, height: s }; } },
+        {
+          fps: 20, aspectRatio: 1, disableFlip: true, // zrcadlené QR neexistují → dekódujeme jen jednou
+          qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.72); return { width: s, height: s }; },
+          videoConstraints: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true }, // vestavěná čtečka (Android/Chrome), jinak knihovna
+        },
         onScan, () => {}
       );
       camMsg('');
@@ -376,6 +460,7 @@ body { background: var(--bg); overscroll-behavior: none; }
     if (!code) { busy = true; pauseCam(); return showResult({ result: 'unknown' }); }
     if (code === last.t && Date.now() - last.at < 4000) return;
     last = { t: code, at: Date.now() };
+    if (useLocal()) return localCheckin(code, String(text).trim());
     checkin(String(text).trim());
   }
 
@@ -406,8 +491,9 @@ body { background: var(--bg); overscroll-behavior: none; }
     const el = $('#result');
     el.className = 'result pending'; el.innerHTML = '<span class="spinner" style="width:40px;height:40px;border-width:4px"></span>'; el.hidden = false;
     try {
-      const r = await API.call('checkin', Object.assign(auth(), { qr: token, event: evId }));
+      const r = await API.call('checkin', Object.assign(auth(), { qr: token, event: evId, withStats: !useLocal() }));
       updateStats(r.stats);
+      if (r.person && byQr.has(r.person.qr)) { byQr.set(r.person.qr, Object.assign(byQr.get(r.person.qr), r.person)); localStats(); }
       showResult(r, token);
     } catch (e) {
       if (e.code === 'AUTH') { closeResult(); return logout(e.message); }
@@ -469,10 +555,10 @@ body { background: var(--bg); overscroll-behavior: none; }
       <div class="r-top"><div class="r-icon" aria-hidden="true">${icon}</div><div><div class="r-status">${status}</div>${extra}</div></div>
       ${body}
       <div class="r-actions">${actions}</div>
-      ${r.result === 'ok' ? '<i class="r-timer run" style="animation-duration:5s"></i>' : ''}`;
+      ${r.result === 'ok' ? '<i class="r-timer run" style="animation-duration:' + OK_SHOW_MS / 1000 + 's"></i>' : ''}`;
     el.hidden = false;
 
-    if (r.result === 'ok') autoTimer = setTimeout(closeResult, 5000);
+    if (r.result === 'ok') autoTimer = setTimeout(closeResult, OK_SHOW_MS);
 
     el.onclick = (e) => {
       const b = e.target.closest('button');
@@ -490,7 +576,17 @@ body { background: var(--bg); overscroll-behavior: none; }
       if (b.dataset.act === 'retry') checkin(token);
       if (b.dataset.act === 'undo') {
         b.disabled = true;
-        API.call('undo', Object.assign(auth(), { qr: token, event: evId })).then((x) => { updateStats(x.stats); closeResult(); }).catch((x) => { b.disabled = false; toastLite(x.message); });
+        const code = API.parseQr(token) || token, p = byQr.get(code);
+        const qi = queue.findIndex((q) => q.code === code);
+        if (qi >= 0) { // ještě neodešlo → stačí vyřadit z fronty
+          queue.splice(qi, 1); if (p) { p.arrivedAt = ''; p.guestsArrived = null; }
+          updatePending(); localStats(); closeResult(); return;
+        }
+        API.call('undo', Object.assign(auth(), { qr: token, event: evId })).then((x) => {
+          if (p) { p.arrivedAt = ''; p.guestsArrived = null; }
+          if (useLocal()) localStats(); else updateStats(x.stats);
+          closeResult();
+        }).catch((x) => { b.disabled = false; toastLite(x.message); });
       }
     };
   }
@@ -522,7 +618,7 @@ body { background: var(--bg); overscroll-behavior: none; }
     if (q.length < 2) { $('#results').innerHTML = '<li class="empty">Napište aspoň 2 písmena.</li>'; return; }
     qTimer = setTimeout(async () => {
       try {
-        const r = await API.call('search', Object.assign(auth(), { q, event: evId }));
+        const r = useLocal() ? { results: localSearch(q) } : await API.call('search', Object.assign(auth(), { q, event: evId }));
         if (q !== $('#q').value.trim()) return;
         $('#results').innerHTML = r.results.length ? r.results.map((p) => `
           <li><button type="button" data-t="${esc(p.qr)}">
@@ -534,16 +630,24 @@ body { background: var(--bg); overscroll-behavior: none; }
       }
     }, 250);
   });
+  const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function localSearch(q) {
+    const n = norm(q), out = [];
+    byQr.forEach((p) => { if (out.length < 8 && (norm(p.name).indexOf(n) >= 0 || (p.empNo && String(p.empNo).indexOf(q) === 0))) out.push(p); });
+    return out;
+  }
   $('#results').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-t]'); if (!b) return;
     $('#search').hidden = true;
+    if (useLocal() && byQr.has(b.dataset.t)) return localCheckin(b.dataset.t, b.dataset.t);
     checkin(b.dataset.t);
   });
 
   // ---------- Odhlášení ----------
   async function logout(msg) {
     pin = ''; entry = ''; store.set('zn-pin', ''); if (!API.demo) keyStore.set('');
-    clearInterval(statsTimer);
+    clearInterval(statsTimer); clearInterval(listTimer); clearInterval(flushTimer);
+    byQr = new Map(); queue = []; updatePending();
     try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch (e) {}
     scanner = null;
     try { wakeLock && wakeLock.release(); } catch (e) {}
