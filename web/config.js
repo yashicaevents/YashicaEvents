@@ -4,7 +4,7 @@
 // ============================================================
 window.PLATFORM = {
   // URL nasazené Apps Script Web App (končí /exec)
-  API_URL: 'https://script.google.com/macros/s/AKfycbzV9tGl4s75_QFkEQPKIzSV87D3C_9oeUK75i9-4AVBUmgGhtPINpzUiVFk8wzY6fT-LQ/exec',
+  API_URL: 'https://script.google.com/macros/s/AKfycbx72fjrRNRTmWI83NJB4t8wkRboz0NCveh2HSBa5DZhG2tMG5Ul0IUNZN4L0IjBhOZoPw/exec',
 
   NAME: 'EventDesk',            // pracovní název platformy
   AGENCY: 'YASHICA EVENTS a.s.', // pořadatel akce (zobrazuje se na webu)
