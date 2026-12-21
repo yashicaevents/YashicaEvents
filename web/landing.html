@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Bezpečnost: GitHub Pages neumí HTTP hlavičky, proto CSP v <meta>. Vložené skripty povoluje CSP jen podle otisku (sha256) – po úpravě skriptu spusťte nastroje/csp_hashe.py -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VmWr6H5OscbTRwiJ2IOApZgItPuEQdbg850i/l9Hhqk=' 'sha256-SRRIobZV0qnc8pSHShzjOSfnzniQ76F0sqlykevoPQk=' 'sha256-mTAihvN5S50YuQF9c+h2I00hYZN6o9owaNLVily96FU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VmWr6H5OscbTRwiJ2IOApZgItPuEQdbg850i/l9Hhqk=' 'sha256-SRRIobZV0qnc8pSHShzjOSfnzniQ76F0sqlykevoPQk=' 'sha256-USo1frrm/1/ygpTsspopZ4BuKiHJ2jkZAAUPC2hOvbA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- Ochrana proti vložení stránky do cizího rámečku (clickjacking) – frame-ancestors v <meta> nefunguje -->
 <style id="antiClickjack">html{display:none!important}</style>
 <script>if (self === top) { var ac = document.getElementById('antiClickjack'); ac.parentNode.removeChild(ac); } else { top.location = self.location; }</script>
@@ -143,6 +143,16 @@ body { background: var(--white); }
 .form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; padding-top: 8px; border-top: 1px solid var(--gray-2); }
 .form-foot .check { max-width: 46ch; padding-top: 20px; }
 .form-foot .btn { margin-top: 20px; }
+.cols { border-top: 1px solid var(--line); padding-top: 22px; display: grid; gap: 14px; }
+.cols-hint { margin: 0; color: var(--muted); font-size: 15px; }
+.col-card { border: 1px solid var(--line); border-left: 4px solid var(--brand); background: var(--gray); padding: 18px; display: grid; gap: 14px; }
+.col-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.col-head b { font-size: 16px; }
+.col-del { background: none; border: 0; color: var(--err); font: 600 14px/1 var(--sans); cursor: pointer; padding: 6px 0; }
+.res-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
+.res-list li { padding: 12px 14px; background: var(--gray); border-left: 3px solid var(--ok); font-size: 15px; }
+.res-list li.warn { border-left-color: var(--warn); }
+.res-list li b { display: block; }
 .form-err { background: var(--err-soft); color: var(--err); padding: 14px 16px; font-weight: 500; font-size: 15px; border-left: 3px solid var(--err); }
 .closed { background: var(--white); padding: clamp(28px, 5vw, 56px); border-top: 4px solid var(--muted-2); }
 .closed h3 { font: 600 28px/1.15 var(--sans); margin: 0 0 8px; }
@@ -383,6 +393,12 @@ body { background: var(--white); }
         ${(r.transport || []).length ? `<fieldset class="fs"><legend class="f-label">Doprava na akci</legend><div class="chips">${chips('transport', r.transport, 'radio', false)}</div>${(r.busInfo || {}).to ? `<small class="bus-info">🚌 ${esc(r.busInfo.to)}</small>` : ''}
           ${routes.length ? `<div class="bus-routes" id="busRoutes" hidden><span class="f-label">Směr svozového autobusu</span><div class="chips">${chips('busRoute', routes, 'radio', false)}</div></div>` : ''}</fieldset>` : ''}
         ${(r.transportBack || []).length ? `<fieldset class="fs"><legend class="f-label">Doprava z akce</legend><div class="chips">${chips('transportBack', r.transportBack, 'radio', false)}</div>${(r.busInfo || {}).back ? `<small class="bus-info">🚌 ${esc(r.busInfo.back)}</small>` : ''}</fieldset>` : ''}
+        ${(r.maxColleagues || 0) > 0 ? `<div class="cols" id="cols">
+          <span class="f-label">Přihlašujete i kolegy? <small>(nepovinné, nejvýš ${r.maxColleagues})</small></span>
+          <p class="cols-hint">U každého kolegy vyplňte jeho vlastní e-mail a osobní číslo. Každý dostane vstupenku s QR kódem na svůj e-mail a vám pošleme kopii.</p>
+          <div id="colList"></div>
+          <div><button class="btn btn-outline" type="button" id="addCol">+ Přidat kolegu</button></div>
+        </div>` : ''}
         <div class="hp" aria-hidden="true"><label>Nevyplňujte<input name="website" tabindex="-1" autocomplete="off"></label></div>
         <div class="form-err" id="formErr" role="alert" hidden></div>
         <div class="form-foot">
@@ -438,7 +454,45 @@ body { background: var(--white); }
     if (bus) form.addEventListener('change', (e) => { if (e.target.name === 'transport') bus.hidden = !busOn(); });
     // alergie: nejdřív odpověď Nemám / Mám, pole a souhlas se zdravotním údajem jen u „Mám“
     const hasAllergy = () => (($('input[name=allergyAns]:checked', form) || {}).value || '').indexOf('Mám ') === 0;
-    form.addEventListener('change', (e) => { if (e.target.name === 'allergyAns') { $('#allergyRow').hidden = $('#healthRow').hidden = !hasAllergy(); if (hasAllergy()) form.elements.allergies.focus(); } });
+    // kolegové: každý blok má vlastní jména polí (c<n>_…), aby se přepínače nepletly
+    const maxCol = r.maxColleagues || 0;
+    let colSeq = 0;
+    const colCards = () => $$('.col-card', form);
+    const colAllergy = (card) => (($(`input[name=${card.dataset.k}_allergyAns]:checked`, card) || {}).value || '').indexOf('Mám ') === 0;
+    const anyAllergy = () => hasAllergy() || colCards().some(colAllergy);
+    const updHealth = () => { $('#healthRow').hidden = !anyAllergy(); };
+    const chipsK = (name, list, type) => list.map((x) => `<label class="chip"><input type="${type}" name="${name}" value="${esc(x)}"><span>${esc(x)}</span></label>`).join('');
+    function renumber() {
+      colCards().forEach((c, i) => { $('.col-head b', c).textContent = 'Kolega ' + (i + 1); });
+      const add = $('#addCol'); if (add) add.hidden = colCards().length >= maxCol;
+    }
+    function addColleague() {
+      if (colCards().length >= maxCol) return;
+      const k = 'c' + (colSeq++);
+      const card = document.createElement('div');
+      card.className = 'col-card'; card.dataset.k = k;
+      card.innerHTML = `
+        <div class="col-head"><b>Kolega</b><button class="col-del" type="button">Odebrat</button></div>
+        <div class="form-row">
+          <label class="field"><span class="f-label">Jméno a příjmení</span><input class="input" name="${k}_name" maxlength="80" placeholder="Jan Novák" autocomplete="off"></label>
+          <label class="field"><span class="f-label">E-mail kolegy</span><input class="input" name="${k}_email" type="email" maxlength="120" autocapitalize="off" spellcheck="false" placeholder="jmeno.prijmeni@firma.cz" autocomplete="off"></label>
+        </div>
+        ${r.employeeNo ? `<label class="field"><span class="f-label">Osobní číslo kolegy <small>(4 číslice)</small></span><input class="input" name="${k}_empNo" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off" style="max-width:180px"></label>` : ''}
+        <fieldset class="fs"><legend class="f-label">Strava</legend><div class="chips">${chipsK(k + '_diet', r.diets, 'checkbox')}</div></fieldset>
+        <fieldset class="fs"><legend class="f-label">Alergie nebo intolerance</legend><div class="chips">${chipsK(k + '_allergyAns', ['Nemá', 'Má alergii nebo intoleranci'], 'radio')}</div></fieldset>
+        <label class="field" data-allergy hidden><span class="f-label">Na co má alergii nebo intoleranci?</span><input class="input" name="${k}_allergies" maxlength="200" placeholder="Např. ořechy, celer"></label>
+        ${(r.transport || []).length ? `<fieldset class="fs"><legend class="f-label">Doprava na akci</legend><div class="chips">${chipsK(k + '_transport', r.transport, 'radio')}</div></fieldset>` : ''}
+        ${(r.transportBack || []).length ? `<fieldset class="fs"><legend class="f-label">Doprava z akce</legend><div class="chips">${chipsK(k + '_transportBack', r.transportBack, 'radio')}</div></fieldset>` : ''}`;
+      $('#colList').appendChild(card);
+      $('.col-del', card).addEventListener('click', () => { card.remove(); renumber(); updHealth(); });
+      card.addEventListener('change', (e) => {
+        if (e.target.name === k + '_allergyAns') { const on = e.target.value.indexOf('Má ') === 0; $('[data-allergy]', card).hidden = !on; updHealth(); if (on) $(`input[name=${k}_allergies]`, card).focus(); }
+      });
+      renumber();
+      $(`input[name=${k}_name]`, card).focus();
+    }
+    if ($('#addCol')) $('#addCol').addEventListener('click', addColleague);
+    form.addEventListener('change', (e) => { if (e.target.name === 'allergyAns') { $('#allergyRow').hidden = !hasAllergy(); updHealth(); if (hasAllergy()) form.elements.allergies.focus(); } });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       $('#formErr').hidden = true;
@@ -461,10 +515,39 @@ body { background: var(--white); }
       if (busOn() && !route) return showErr('Vyberte prosím směr svozového autobusu.', $('input[name=busRoute]', form));
       const transportBack = ($('input[name=transportBack]:checked', form) || {}).value || '';
       if ((r.transportBack || []).length && !transportBack) return showErr('Vyberte prosím dopravu z akce.', $('input[name=transportBack]', form));
+      // kolegové: stejné povinné údaje jako u přihlašujícího, každý s vlastním e-mailem a osobním číslem
+      const colleagues = [];
+      const usedE = { [email]: 1 }, usedN = {};
+      if (f.empNo) usedN[f.empNo.value.trim()] = 1;
+      for (const [i, card] of colCards().entries()) {
+        const k = card.dataset.k, L = 'Kolega ' + (i + 1) + ': ';
+        const el = (n) => $(`[name=${k}_${n}]`, card);
+        const cName = el('name').value.replace(/\s+/g, ' ').trim();
+        const cEmail = el('email').value.trim().toLowerCase();
+        const cEmp = el('empNo') ? el('empNo').value.trim() : '';
+        if (cName.split(' ').length < 2) return showErr(L + 'napište jméno i příjmení.', el('name'));
+        if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(cEmail)) return showErr(L + 'zkontrolujte e-mail.', el('email'));
+        if (usedE[cEmail]) return showErr(L + 'každý musí mít vlastní e-mail, na který mu přijde vstupenka.', el('email'));
+        if (el('empNo') && !/^\d{4}$/.test(cEmp)) return showErr(L + 'zadejte čtyřmístné osobní číslo.', el('empNo'));
+        if (cEmp && usedN[cEmp]) return showErr(L + 'každý musí mít vlastní osobní číslo.', el('empNo'));
+        usedE[cEmail] = 1; if (cEmp) usedN[cEmp] = 1;
+        const cDiets = $$(`input[name=${k}_diet]:checked`, card).map((x) => x.value);
+        if (!cDiets.length) return showErr(L + 'vyberte stravu.', $(`input[name=${k}_diet]`, card));
+        const ans = $(`input[name=${k}_allergyAns]:checked`, card);
+        if (!ans) return showErr(L + 'vyberte, jestli má alergii nebo intoleranci.', $(`input[name=${k}_allergyAns]`, card));
+        const cAll = colAllergy(card);
+        if (cAll && !el('allergies').value.trim()) return showErr(L + 'napište, na co má alergii.', el('allergies'));
+        const cTr = ($(`input[name=${k}_transport]:checked`, card) || {}).value || '';
+        if ((r.transport || []).length && !cTr) return showErr(L + 'vyberte dopravu na akci.', $(`input[name=${k}_transport]`, card));
+        const cTb = ($(`input[name=${k}_transportBack]:checked`, card) || {}).value || '';
+        if ((r.transportBack || []).length && !cTb) return showErr(L + 'vyberte dopravu z akce.', $(`input[name=${k}_transportBack]`, card));
+        colleagues.push({ name: cName, email: cEmail, empNo: cEmp, diet: cDiets.join(', '), diets: cDiets, allergies: cAll ? el('allergies').value.trim() : '', noAllergies: !cAll, transport: cTr, transportBack: cTb, guests: 0 });
+      }
+      if (anyAllergy() && !f.healthConsent.checked) return showErr('U alergie potvrďte prosím souhlas se zpracováním zdravotního údaje.', f.healthConsent);
       if (!f.consent.checked) return showErr('Potvrďte prosím souhlas se zpracováním údajů.', f.consent);
       const payload = {
         event: ev.id, name, email, allergies: hasAllergy() ? f.allergies.value.trim() : '', noAllergies: !hasAllergy(),
-        website: f.website.value, consent: f.consent.checked, healthConsent: hasAllergy() && f.healthConsent.checked,
+        website: f.website.value, consent: f.consent.checked, healthConsent: anyAllergy() && f.healthConsent.checked, colleagues,
         diet: diets.join(', '), diets,
         transport: busOn() ? transport + ' – ' + route : transport,
         transportBack,
@@ -481,6 +564,21 @@ body { background: var(--white); }
     });
   }
 
+  /** Co se s kým stalo (nová registrace / už registrovaný / přesun na nový e-mail). */
+  function resultsHtml(res, p) {
+    const list = (res && res.results) || [];
+    if (!list.length) return `<p>QR vstupenku posíláme na <b>${esc(p.email)}</b>.</p>`;
+    const line = (x, i) => {
+      const who = i === 0 ? 'Vy' : esc(x.name);
+      const to = i === 0 ? `na <b>${esc(p.email)}</b>` : 'na jeho/její e-mail';
+      if (x.status === 'existing') return `<li class="warn"><b>${who}</b>${i === 0 ? 'Tento e-mail už je zaregistrovaný. Vstupenku jsme na něj poslali znovu.' : 'Už byl(a) zaregistrovaný(á), vstupenku jsme mu/jí poslali znovu.'}</li>`;
+      if (x.status === 'moved') return `<li class="warn"><b>${who}</b>Toto osobní číslo už bylo registrované na e-mail ${esc(x.oldEmail)}. Vstupenku jsme teď poslali ${to}.</li>`;
+      return `<li><b>${who}</b>Registrace hotová, vstupenka s QR kódem odešla ${to}.</li>`;
+    };
+    const copies = list.slice(1).some((x) => x.status === 'new');
+    return `<ul class="res-list">${list.map(line).join('')}</ul>${copies ? `<p style="margin-top:14px">Kopii vstupenek kolegů jsme poslali i na váš e-mail.</p>` : ''}`;
+  }
+
   function success(ev, res, p) {
     const ticketUrl = res.token ? API.urls.ticket(res.token) : '';
     const confirmed = ev.automations.confirm.confirmsAttendance;
@@ -490,8 +588,8 @@ body { background: var(--white); }
       <div class="done-main">
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg></div>
         <h3>Registrace je hotová</h3>
-        <p>QR vstupenku posíláme na <b>${esc(p.email)}</b>. Pokud jste už registrovaní, přijde vám znovu.</p>
-        <p>${confirmed ? 'Vaše účast je potvrzená.' : 'O potvrzení účasti vás požádáme e-mailem.'}</p>
+        ${resultsHtml(res, p)}
+        <p>${confirmed ? 'Účast je potvrzená.' : 'O potvrzení účasti vás požádáme e-mailem.'}</p>
         <div class="actions">
           ${ticketUrl ? `<a class="btn btn-primary" href="${esc(ticketUrl)}">Zobrazit vstupenku ${ARROW}</a>` : ''}
           <button class="btn btn-outline" type="button" id="again">Registrovat dalšího</button>
@@ -507,6 +605,8 @@ body { background: var(--white); }
       const form = $('#regForm'); form.reset();
       const box = $('#guestRows'); if (box) { box.innerHTML = ''; box.hidden = true; }
       $('#allergyRow').hidden = $('#healthRow').hidden = true;
+      const cl = $('#colList'); if (cl) cl.innerHTML = '';
+      const add = $('#addCol'); if (add) add.hidden = false;
       done.hidden = true; form.hidden = false; form.elements.name.focus();
     });
   }
