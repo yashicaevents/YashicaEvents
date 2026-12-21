@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Bezpečnost: GitHub Pages neumí HTTP hlavičky, proto CSP v <meta>. Vložené skripty povoluje CSP jen podle otisku (sha256) – po úpravě skriptu spusťte nastroje/csp_hashe.py -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VmWr6H5OscbTRwiJ2IOApZgItPuEQdbg850i/l9Hhqk=' 'sha256-SRRIobZV0qnc8pSHShzjOSfnzniQ76F0sqlykevoPQk=' 'sha256-USo1frrm/1/ygpTsspopZ4BuKiHJ2jkZAAUPC2hOvbA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VmWr6H5OscbTRwiJ2IOApZgItPuEQdbg850i/l9Hhqk=' 'sha256-SRRIobZV0qnc8pSHShzjOSfnzniQ76F0sqlykevoPQk=' 'sha256-zQwTjEtFwNyWBeW6BRGjV4wli9t+LsSZfoIRlXYWjbk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- Ochrana proti vložení stránky do cizího rámečku (clickjacking) – frame-ancestors v <meta> nefunguje -->
 <style id="antiClickjack">html{display:none!important}</style>
 <script>if (self === top) { var ac = document.getElementById('antiClickjack'); ac.parentNode.removeChild(ac); } else { top.location = self.location; }</script>
@@ -458,7 +458,7 @@ body { background: var(--white); }
     const maxCol = r.maxColleagues || 0;
     let colSeq = 0;
     const colCards = () => $$('.col-card', form);
-    const colAllergy = (card) => (($(`input[name=${card.dataset.k}_allergyAns]:checked`, card) || {}).value || '').indexOf('Mám ') === 0;
+    const colAllergy = (card) => (($(`input[name=${card.dataset.k}_allergyAns]:checked`, card) || {}).value || '').indexOf('Má ') === 0;
     const anyAllergy = () => hasAllergy() || colCards().some(colAllergy);
     const updHealth = () => { $('#healthRow').hidden = !anyAllergy(); };
     const chipsK = (name, list, type) => list.map((x) => `<label class="chip"><input type="${type}" name="${name}" value="${esc(x)}"><span>${esc(x)}</span></label>`).join('');
