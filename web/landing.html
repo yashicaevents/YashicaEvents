@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Bezpečnost: GitHub Pages neumí HTTP hlavičky, proto CSP v <meta>. Vložené skripty povoluje CSP jen podle otisku (sha256) – po úpravě skriptu spusťte nastroje/csp_hashe.py -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VmWr6H5OscbTRwiJ2IOApZgItPuEQdbg850i/l9Hhqk=' 'sha256-SRRIobZV0qnc8pSHShzjOSfnzniQ76F0sqlykevoPQk=' 'sha256-zQwTjEtFwNyWBeW6BRGjV4wli9t+LsSZfoIRlXYWjbk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VmWr6H5OscbTRwiJ2IOApZgItPuEQdbg850i/l9Hhqk=' 'sha256-SRRIobZV0qnc8pSHShzjOSfnzniQ76F0sqlykevoPQk=' 'sha256-5e5r+j95+pDvqQNfiqao3kedOTGDZICwuMRY0r6IYok='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- Ochrana proti vložení stránky do cizího rámečku (clickjacking) – frame-ancestors v <meta> nefunguje -->
 <style id="antiClickjack">html{display:none!important}</style>
 <script>if (self === top) { var ac = document.getElementById('antiClickjack'); ac.parentNode.removeChild(ac); } else { top.location = self.location; }</script>
@@ -571,6 +571,7 @@ body { background: var(--white); }
     const line = (x, i) => {
       const who = i === 0 ? 'Vy' : esc(x.name);
       const to = i === 0 ? `na <b>${esc(p.email)}</b>` : 'na jeho/její e-mail';
+      if (x.status === 'existing' && x.resent === false) return `<li class="warn"><b>${who}</b>${i === 0 ? 'Tento e-mail už je zaregistrovaný. Vstupenku jsme na něj posílali nedávno, najdete ji v e-mailu (zkontrolujte i spam).' : 'Už byl(a) zaregistrovaný(á), vstupenku má v e-mailu.'}</li>`;
       if (x.status === 'existing') return `<li class="warn"><b>${who}</b>${i === 0 ? 'Tento e-mail už je zaregistrovaný. Vstupenku jsme na něj poslali znovu.' : 'Už byl(a) zaregistrovaný(á), vstupenku jsme mu/jí poslali znovu.'}</li>`;
       if (x.status === 'moved') return `<li class="warn"><b>${who}</b>Toto osobní číslo už bylo registrované na e-mail ${esc(x.oldEmail)}. Vstupenku jsme teď poslali ${to}.</li>`;
       return `<li><b>${who}</b>Registrace hotová, vstupenka s QR kódem odešla ${to}.</li>`;
