@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Uvítací obrazovka u vstupu: živý počet příchozích. Klíč skeneru z odkazu uvitani.html#k=… (stejný jako pro skener). Po úpravě skriptu spusťte nastroje/csp_hashe.py -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-++IqFw6B/RY5ggc0ThuVhnoEmpzl5zATieCEkhUNUTw='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DO6i+h8oap6MJjXKpKGxHj+a8amjRrumUZafX3cvqlg='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vítejte · ČEZ ENERGOSERVIS</title>
 <meta name="robots" content="noindex">
@@ -45,7 +45,7 @@ h1 span { color: var(--brand); }
     <div class="clock" id="clock">--:--</div>
   </div>
   <div class="mid">
-    <p class="kicker">Vánoční večírek · 4. 12. 2026 · Penzion Lihovar Rouchovany</p>
+    <p class="kicker">Pátek 15. 1. 2027 · KTC GERBERA, České Budějovice</p>
     <h1>Vítejte, jsme rádi,<br>že jste <span>dorazili!</span></h1>
     <div class="nums">
       <div class="card"><div class="num" id="arr">–</div><div class="lbl">Už jsou tady</div></div>
@@ -63,7 +63,7 @@ h1 span { color: var(--brand); }
 <script src="js/api.js"></script>
 <script>
 (function () {
-  const EVENT = 'cez-dukovany', EVERY_MS = 10000, LS = 'ed-scan-key';
+  const EVENT = 'cez-temelin', EVERY_MS = 10000, LS = 'ed-scan-key';
   const $ = (id) => document.getElementById(id);
   function getKey() {
     const m = location.hash.match(/[#&]k=([a-f0-9]{32,128})/i);
