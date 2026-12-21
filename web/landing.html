@@ -152,7 +152,7 @@ body { background: var(--white); }
 .res-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 10px; }
 .res-list li { padding: 12px 14px; background: var(--gray); border-left: 3px solid var(--ok); font-size: 15px; }
 .res-list li.warn { border-left-color: var(--warn); }
-.res-list li b { display: block; }
+.res-list li > b:first-child { display: block; }
 .form-err { background: var(--err-soft); color: var(--err); padding: 14px 16px; font-weight: 500; font-size: 15px; border-left: 3px solid var(--err); }
 .closed { background: var(--white); padding: clamp(28px, 5vw, 56px); border-top: 4px solid var(--muted-2); }
 .closed h3 { font: 600 28px/1.15 var(--sans); margin: 0 0 8px; }
